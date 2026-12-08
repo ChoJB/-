@@ -10,21 +10,22 @@ button{margin-top:12px;width:100%;height:48px;border:0;background:#1C1B1B;color:
 <input id="p" type="password" inputmode="numeric" autocomplete="off" placeholder="비밀번호"><button>열기</button><div id="m"></div></form></div>
 <script>
 (function(){
-var m=document.getElementById('m'),buf=null;
+var m=document.getElementById('m'),buf=null,busy=false,done=false;
 function msg(t,i){m.textContent=t;m.className=i?'i':'';}
 function load(){ return buf?Promise.resolve(buf):fetch('data.bin').then(function(r){if(!r.ok)throw new Error('load');return r.arrayBuffer();}).then(function(b){buf=b;return b;}); }
 async function open_(pw,remember){
+  if(busy||done)return; busy=true;
   try{
     msg('불러오는 중입니다 (몇 초 걸립니다)',1);
     var b=await load(), u=new Uint8Array(b);
     var base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
     var key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:u.slice(0,16),iterations:300000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
     var plain;
-    try{ plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(16,28)},key,u.slice(28)); }catch(e){ msg('비밀번호가 맞지 않습니다'); try{localStorage.removeItem('ys_gate');}catch(x){} return; }
+    try{ plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(16,28)},key,u.slice(28)); }catch(e){ msg('비밀번호가 맞지 않습니다'); try{localStorage.removeItem('ys_gate');}catch(x){} busy=false; return; }
     var html=await new Response(new Blob([plain]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
     if(remember){ try{localStorage.setItem('ys_gate',pw);}catch(x){} }
-    document.open(); document.write(html); document.close();
-  }catch(e){ msg('열지 못했습니다. 인터넷 연결과 최신 크롬인지 확인해 주세요.'); }
+    done=true; document.open(); document.write(html); document.close();
+  }catch(e){ busy=false; msg('열지 못했습니다. 인터넷 연결과 최신 크롬인지 확인해 주세요.'); }
 }
 document.getElementById('f').onsubmit=function(e){ e.preventDefault(); open_(document.getElementById('p').value,true); };
 var s=null; try{ s=localStorage.getItem('ys_gate'); }catch(x){}
